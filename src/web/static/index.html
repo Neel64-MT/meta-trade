@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TradeMate - Trade Imitation</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div id="toasts" class="toast-stack" aria-live="polite"></div>
+
+    <header class="top">
+      <div class="brand">
+        <span class="mark"></span>
+        <div>
+          <h1>TradeMate</h1>
+          <!-- <p>MT5 copier</p> -->
+        </div>
+      </div>
+      <div class="status-cluster">
+        <span id="run-pill" class="pill off">Idle</span>
+        <button id="btn-start" class="btn primary" type="button">Start copier</button>
+        <button id="btn-stop" class="btn ghost" type="button">Stop</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="col">
+        <div class="col-head">
+          <h2>Masters</h2>
+          <button id="btn-add-master" class="btn small" type="button">Add master</button>
+          <button id="btn-load-demo" class="btn small" type="button">Load presentation</button>
+        </div>
+        <p class="col-note">Click a master for its activity. Click it again to see all activity.</p>
+        <div id="masters" class="stack"></div>
+      </section>
+
+      <section class="col wide">
+        <div class="col-head">
+          <h2 id="detail-title">Select a master</h2>
+          <button id="btn-add-slave" class="btn small" type="button" hidden>Add slave</button>
+        </div>
+        <div id="detail" class="stack muted-box">Choose a master to attach slave accounts and map symbols.</div>
+      </section>
+
+      <section class="col log-col">
+        <div class="col-head">
+          <h2 id="tape-title">All activity</h2>
+        </div>
+        <ol id="tape" class="tape"></ol>
+      </section>
+    </main>
+
+    <dialog id="dlg-master">
+      <div class="toast-stack" aria-live="polite"></div>
+      <form id="form-master" method="dialog">
+        <h3 id="dlg-master-title">Add master</h3>
+        <label>Name<input name="name" placeholder="LotusFX parent" /></label>
+        <label>Server
+          <div class="suggest">
+            <input name="server" required autocomplete="off" placeholder="Type lotus, vantage…" />
+            <div class="suggest-list" hidden></div>
+          </div>
+        </label>
+        <label>Login<input name="login" type="text" inputmode="numeric" autocomplete="off" required placeholder="Account number, digits only" /></label>
+        <label>Password<input name="password" type="password" placeholder="Leave blank to keep current" /></label>
+        <label>Web trader link (optional)<input name="web_url" type="url" placeholder="Only if Test connection asks for it" /></label>
+        <label class="check"><input name="copy_existing" type="checkbox" /> Copy positions already open</label>
+        <menu>
+          <button value="cancel" type="button" class="btn ghost" id="cancel-master">Cancel</button>
+          <button value="probe" type="button" class="btn" id="probe-master">Test connection</button>
+          <button value="save" class="btn primary">Save</button>
+        </menu>
+        <p id="master-probe" class="hint"></p>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-slave">
+      <div class="toast-stack" aria-live="polite"></div>
+      <form id="form-slave" method="dialog">
+        <h3 id="dlg-slave-title">Add slave</h3>
+        <label>Name<input name="name" placeholder="Vantage child" /></label>
+        <label>Server
+          <div class="suggest">
+            <input name="server" required autocomplete="off" placeholder="Type lotus, vantage…" />
+            <div class="suggest-list" hidden></div>
+          </div>
+        </label>
+        <label>Login<input name="login" type="text" inputmode="numeric" autocomplete="off" required placeholder="Account number, digits only" /></label>
+        <label>Password<input name="password" type="password" placeholder="Trading password" /></label>
+        <label>Web trader link (optional)<input name="web_url" type="url" placeholder="Only if Test connection asks for it" /></label>
+        <label>Lot multiplier<input name="lot_multiplier" type="text" inputmode="decimal" value="1" /></label>
+        <label>Max lot<input name="max_lot" type="text" inputmode="decimal" value="10" /></label>
+        <label class="check"><input name="dry_run" type="checkbox" checked /> Dry run (log only, no orders)</label>
+        <menu>
+          <button value="cancel" type="button" class="btn ghost" id="cancel-slave">Cancel</button>
+          <button value="probe" type="button" class="btn" id="probe-slave">Test connection</button>
+          <button value="save" class="btn primary">Save</button>
+        </menu>
+        <p id="slave-probe" class="hint"></p>
+      </form>
+    </dialog>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

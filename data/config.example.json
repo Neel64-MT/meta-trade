@@ -1,0 +1,32 @@
+{
+  "masters": [
+    {
+      "id": "replace-with-ui-generated-id",
+      "name": "LotusFX master",
+      "server": "LotusFX-Live",
+      "login": 8307,
+      "password": "INVESTOR_OR_TRADING_PASSWORD",
+      "mt5_path": "C:\\\\Program Files\\\\LotusFX MT5",
+      "copy_existing": false,
+      "slaves": [
+        {
+          "id": "replace-with-ui-generated-id",
+          "name": "Vantage slave",
+          "server": "VantageInternational-Live",
+          "login": 12345678,
+          "password": "TRADING_PASSWORD",
+          "mt5_path": "C:\\\\Program Files\\\\Vantage MT5",
+          "dry_run": true,
+          "lot_multiplier": 1.0,
+          "max_lot": 5.0,
+          "symbol_maps": [
+            {
+              "master_symbol": "XAUUSD",
+              "slave_symbol": "XAUUSD+"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
