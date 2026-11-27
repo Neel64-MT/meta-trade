@@ -12,6 +12,7 @@ class FakeMt5:
         self.modified: list[dict] = []
         self.next_ticket = 1000
         self.fail_send = False
+        self.equity = 10_000.0
         self.specs = {"EURUSD": (0.01, 100.0, 0.01), "EURUSD+": (0.01, 100.0, 0.01), "XAUUSD+": (0.01, 50.0, 0.01)}
 
     def connect(self, path: str, login: int, password: str, server: str) -> str | None:
@@ -32,6 +33,9 @@ class FakeMt5:
     def account_label(self) -> str:
         return "fake"
 
+    def account_equity(self) -> float:
+        return float(self.equity)
+
     def history_closed_tickets(self, lookback_seconds: int = 86400) -> set[int]:
         return set()
 
@@ -43,8 +47,13 @@ class FakeMt5:
             return None
         ticket = self.next_ticket
         self.next_ticket += 1
-        self.sent.append({"symbol": symbol, "type": order_type, "volume": volume, "sl": sl, "tp": tp, "ticket": ticket})
-        self.positions_list.append(Position(ticket=ticket, symbol=symbol, type=order_type, volume=volume, sl=sl, tp=tp))
+        tag = (comment or "")[:31]
+        self.sent.append(
+            {"symbol": symbol, "type": order_type, "volume": volume, "sl": sl, "tp": tp, "ticket": ticket, "comment": tag}
+        )
+        self.positions_list.append(
+            Position(ticket=ticket, symbol=symbol, type=order_type, volume=volume, sl=sl, tp=tp, comment=tag)
+        )
         return ticket
 
     def close_volume(self, ticket: int, symbol: str, order_type: int, volume: float, magic: int) -> bool:
@@ -72,3 +81,9 @@ class FakeMt5:
             if p.ticket == ticket:
                 return p
         return None
+
+    def positions_by_comment(self, comment: str) -> list[Position]:
+        tag = (comment or "").strip()
+        if not tag:
+            return []
+        return [p for p in self.positions_list if (p.comment or "").strip() == tag]

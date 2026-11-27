@@ -20,15 +20,25 @@
         <span class="mark"></span>
         <div>
           <h1>TradeMate</h1>
-          <!-- <p>MT5 copier</p> -->
+          <p>Free local copier — no login</p>
         </div>
       </div>
       <div class="status-cluster">
         <span id="run-pill" class="pill off">Idle</span>
-        <button id="btn-start" class="btn primary" type="button">Start copier</button>
-        <button id="btn-stop" class="btn ghost" type="button">Stop</button>
+        <button id="btn-pause" class="btn ghost" type="button" hidden>Pause</button>
       </div>
     </header>
+
+    <section id="quick-start" class="quick-start" aria-label="POC quick start">
+      <h2>Start copy in 4 steps</h2>
+      <ol id="quick-steps" class="quick-steps">
+        <li data-step="master"><span class="qs-mark"></span><div><strong>Add master</strong><p>MetaQuotes-Demo (or your MT5 server) + login</p></div></li>
+        <li data-step="slave"><span class="qs-mark"></span><div><strong>Add slave</strong><p>TradeMate-Demo or another account under that master</p></div></li>
+        <li data-step="connected"><span class="qs-mark"></span><div><strong>Wait for connected</strong><p>Master + slaves show green · Copying</p></div></li>
+        <li data-step="trade"><span class="qs-mark"></span><div><strong>Trade on MT5 web</strong><p>Open a position on the master in <a href="https://web.metatrader.app" target="_blank" rel="noopener">MetaQuotes web terminal</a> — watch Slave orders</p></div></li>
+      </ol>
+      <p id="quick-hint" class="quick-hint meta"></p>
+    </section>
 
     <main class="layout">
       <section class="col">
@@ -37,7 +47,7 @@
           <button id="btn-add-master" class="btn small" type="button">Add master</button>
           <button id="btn-load-demo" class="btn small" type="button">Load presentation</button>
         </div>
-        <p class="col-note">Click a master for its activity. Click it again to see all activity.</p>
+        <p class="col-note">Add a slave and copying starts by itself. Click a master for its activity; click again for all.</p>
         <div id="masters" class="stack"></div>
       </section>
 
@@ -47,13 +57,59 @@
           <button id="btn-add-slave" class="btn small" type="button" hidden>Add slave</button>
         </div>
         <div id="detail" class="stack muted-box">Choose a master to attach slave accounts and map symbols.</div>
+        <div id="positions-panel" class="positions-panel" hidden>
+          <h3>Open positions</h3>
+          <table id="positions-table" class="positions-table">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Side</th>
+                <th>Volume</th>
+                <th>Ticket</th>
+                <th>Date</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="positions-body"></tbody>
+          </table>
+          <p id="positions-empty" class="meta">No open positions</p>
+        </div>
+        <div id="unmatched-panel" class="positions-panel unmatched-panel" hidden>
+          <h3>Unmatched</h3>
+          <table id="unmatched-table" class="positions-table">
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Symbol</th>
+                <th>Master</th>
+                <th>Slave</th>
+                <th>Date</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody id="unmatched-body"></tbody>
+          </table>
+          <p id="unmatched-empty" class="meta">Positions match.</p>
+        </div>
       </section>
 
       <section class="col log-col">
         <div class="col-head">
-          <h2 id="tape-title">All activity</h2>
+          <h2 id="tape-title">Live orders</h2>
         </div>
-        <ol id="tape" class="tape"></ol>
+        <p id="connected-summary" class="meta connected-summary"></p>
+        <div class="tape-split">
+          <div class="tape-pane">
+            <h3>Master orders</h3>
+            <ol id="tape-master" class="tape"></ol>
+            <p id="tape-master-empty" class="meta tape-empty">No master events yet</p>
+          </div>
+          <div class="tape-pane">
+            <h3>Slave orders</h3>
+            <ol id="tape-slave" class="tape"></ol>
+            <p id="tape-slave-empty" class="meta tape-empty">No slave copies yet</p>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -61,7 +117,7 @@
       <div class="toast-stack" aria-live="polite"></div>
       <form id="form-master" method="dialog">
         <h3 id="dlg-master-title">Add master</h3>
-        <label>Name<input name="name" placeholder="LotusFX parent" /></label>
+        <label>Name<input name="name" placeholder="MetaQuotes Web Master" /></label>
         <label>Server
           <div class="suggest">
             <input name="server" required autocomplete="off" placeholder="Type lotus, vantage…" />
@@ -97,6 +153,8 @@
         <label>Web trader link (optional)<input name="web_url" type="url" placeholder="Only if Test connection asks for it" /></label>
         <label>Lot multiplier<input name="lot_multiplier" type="text" inputmode="decimal" value="1" /></label>
         <label>Max lot<input name="max_lot" type="text" inputmode="decimal" value="10" /></label>
+        <label>Risk % of equity<input name="risk_percent" type="text" inputmode="decimal" value="0" placeholder="0 = use lot multiplier" /></label>
+        <label class="check"><input name="reverse" type="checkbox" /> Reverse trades (buy↔sell)</label>
         <label class="check"><input name="dry_run" type="checkbox" checked /> Dry run (log only, no orders)</label>
         <menu>
           <button value="cancel" type="button" class="btn ghost" id="cancel-slave">Cancel</button>

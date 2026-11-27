@@ -48,8 +48,11 @@ def test_map_symbol():
     assert map_symbol("EURUSD", mapping) is None
 
 
-def test_should_close_needs_history():
+def test_should_close_when_connected_and_gone():
+    # Disconnect: never close from a missing snapshot.
     assert should_close(False, 1, set(), {1}) is False
+    # Still open on master: do not close.
     assert should_close(True, 1, {1}, {1}) is False
-    assert should_close(True, 1, set(), set()) is False
+    # Connected and gone from open book: close immediately (history optional).
+    assert should_close(True, 1, set(), set()) is True
     assert should_close(True, 1, set(), {1}) is True

@@ -1,6 +1,8 @@
-# Relay — MT5 trade copier
+# TradeMate — free local MT5 trade copier
 
 Copy trades from one or more **master** MetaTrader 5 accounts onto any number of **slave** accounts. Each master only copies to its own slaves. Each slave has its own symbol map so broker names can differ (`XAUUSD` → `XAUUSD+`).
+
+**Free POC (no login, no cloud fees):** open [http://127.0.0.1:8000](http://127.0.0.1:8000), connect a MetaQuotes-Demo master + slaves, place a trade on the master in the [MetaQuotes web terminal](https://web.metatrader.app), and watch **Master orders** / **Slave orders** update in real time.
 
 Add any number of masters, and any number of slaves under each master. The website only needs **server, login, password**.
 
@@ -33,11 +35,11 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
 ## POC flow
 
-1. **Add master** — server, login, password. Test connection.
-2. **Add slave** under that master — same fields. Leave **Dry run** on until you trust the mapping.
-3. **Map symbols** on the slave (as many rows as you need). Unmapped master symbols are not copied.
-4. Add more slaves, or another master, the same way.
-5. **Start copier**. The live tape shows copies, skips, errors, and delay in milliseconds.
+1. **Add master** — e.g. `MetaQuotes-Demo`, login, password. Test connection.
+2. **Add slave** under that master (TradeMate-Demo is fine for a free demo). Turn **Dry run** off when you want real slave orders. Map symbols.
+3. Wait until the header shows **Copying** and the Quick Start step “Wait for connected” is green (auto-starts when a slave is saved).
+4. In [web.metatrader.app](https://web.metatrader.app), log into the **same master** and open a small EURUSD trade.
+5. TradeMate **Master orders** shows the detect; **Slave orders** shows each slave open with latency ms.
 
 Copied events: new positions, full close, partial close (same proportion), SL/TP changes. Pending orders copy only after they fill.
 

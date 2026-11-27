@@ -5,10 +5,41 @@ import threading
 from pathlib import Path
 
 from copier.models import AppConfig, MasterAccount, SlaveAccount, SymbolMap
+from copier.secrets import decrypt_secret, encrypt_secret, is_encrypted
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
 CONFIG_PATH = DATA_DIR / "config.json"
+
+
+def _decrypt_cfg(cfg: AppConfig) -> AppConfig:
+    masters = []
+    for master in cfg.masters:
+        data = master.model_dump()
+        data["password"] = decrypt_secret(master.password)
+        slaves = []
+        for slave in master.slaves:
+            s = slave.model_dump()
+            s["password"] = decrypt_secret(slave.password)
+            slaves.append(SlaveAccount.model_validate(s))
+        data["slaves"] = slaves
+        masters.append(MasterAccount.model_validate(data))
+    return AppConfig(masters=masters)
+
+
+def _encrypt_cfg(cfg: AppConfig) -> AppConfig:
+    masters = []
+    for master in cfg.masters:
+        data = master.model_dump()
+        data["password"] = encrypt_secret(master.password) if master.password else ""
+        slaves = []
+        for slave in master.slaves:
+            s = slave.model_dump()
+            s["password"] = encrypt_secret(slave.password) if slave.password else ""
+            slaves.append(SlaveAccount.model_validate(s))
+        data["slaves"] = slaves
+        masters.append(MasterAccount.model_validate(data))
+    return AppConfig(masters=masters)
 
 
 class ConfigStore:
@@ -18,13 +49,33 @@ class ConfigStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if not self.path.exists():
             self._write(AppConfig())
+        else:
+            # Migrate plaintext passwords on first load.
+            with self._lock:
+                cfg = self._read_raw()
+                if self._needs_encrypt(cfg):
+                    self._write(_encrypt_cfg(_decrypt_cfg(cfg)))
 
-    def _read(self) -> AppConfig:
+    @staticmethod
+    def _needs_encrypt(cfg: AppConfig) -> bool:
+        for master in cfg.masters:
+            if master.password and not is_encrypted(master.password):
+                return True
+            for slave in master.slaves:
+                if slave.password and not is_encrypted(slave.password):
+                    return True
+        return False
+
+    def _read_raw(self) -> AppConfig:
         raw = json.loads(self.path.read_text(encoding="utf-8") or "{}")
         return AppConfig.model_validate(raw)
 
+    def _read(self) -> AppConfig:
+        return _decrypt_cfg(self._read_raw())
+
     def _write(self, cfg: AppConfig) -> None:
-        self.path.write_text(cfg.model_dump_json(indent=2), encoding="utf-8")
+        encrypted = _encrypt_cfg(cfg)
+        self.path.write_text(encrypted.model_dump_json(indent=2), encoding="utf-8")
 
     def get(self) -> AppConfig:
         with self._lock:
