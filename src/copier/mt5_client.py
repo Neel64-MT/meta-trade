@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -16,12 +17,14 @@ class Mt5Session(Protocol):
     def positions(self) -> list[Position] | None: ...
     def symbols(self) -> list[str]: ...
     def account_label(self) -> str: ...
+    def account_equity(self) -> float: ...
     def history_closed_tickets(self, lookback_seconds: int = 86400) -> set[int]: ...
     def volume_spec(self, symbol: str) -> tuple[float, float, float]: ...
     def send_market(self, symbol: str, order_type: int, volume: float, sl: float, tp: float, magic: int, comment: str) -> int | None: ...
     def close_volume(self, ticket: int, symbol: str, order_type: int, volume: float, magic: int) -> bool: ...
     def modify_sltp(self, ticket: int, sl: float, tp: float) -> bool: ...
     def position_by_ticket(self, ticket: int) -> Position | None: ...
+    def positions_by_comment(self, comment: str) -> list[Position]: ...
 
 
 def explain_mt5_error(err: Any) -> str:
@@ -126,6 +129,7 @@ class RealMt5Session:
                 tp=float(p.tp),
                 price_open=float(p.price_open),
                 time_msc=int(getattr(p, "time_msc", 0) or 0),
+                comment=str(getattr(p, "comment", "") or ""),
             )
             for p in rows
         ]
@@ -146,6 +150,13 @@ class RealMt5Session:
         if info is None:
             return ""
         return f"{info.login} @ {info.server}"
+
+    def account_equity(self) -> float:
+        mt5 = self._load()
+        info = mt5.account_info()
+        if info is None:
+            return 0.0
+        return float(getattr(info, "equity", 0) or 0)
 
     def history_closed_tickets(self, lookback_seconds: int = 86400) -> set[int]:
         import time as _time
@@ -212,16 +223,32 @@ class RealMt5Session:
         result = mt5.order_send(request)
         if result is None or result.retcode not in (mt5.TRADE_RETCODE_DONE, mt5.TRADE_RETCODE_DONE_PARTIAL):
             return None
-        if getattr(result, "position", 0):
-            return int(result.position)
-        rows = self.positions() or []
-        for p in reversed(rows):
-            if p.symbol == symbol and p.type == order_type:
-                return p.ticket
+        tag = comment[:31]
+        # Prefer live position ticket matched by comment (deal/order ids break closes).
+        for _ in range(8):
+            rows = self.positions() or []
+            for p in reversed(rows):
+                if tag and (p.comment or "").strip() == tag:
+                    return p.ticket
+            pos_id = int(getattr(result, "position", 0) or 0)
+            if pos_id and any(p.ticket == pos_id for p in rows):
+                return pos_id
+            for p in reversed(rows):
+                if p.symbol == symbol and p.type == order_type:
+                    return p.ticket
+            time.sleep(0.05)
+        pos_id = int(getattr(result, "position", 0) or 0)
+        if pos_id:
+            return pos_id
         return int(result.order or result.deal or 0) or None
 
     def close_volume(self, ticket: int, symbol: str, order_type: int, volume: float, magic: int) -> bool:
         mt5 = self._load()
+        pos = self.position_by_ticket(ticket)
+        if pos is not None:
+            symbol = pos.symbol
+            order_type = pos.type
+            volume = min(volume, pos.volume) if volume > 0 else pos.volume
         mt5.symbol_select(symbol, True)
         tick = mt5.symbol_info_tick(symbol)
         if tick is None:
@@ -263,6 +290,13 @@ class RealMt5Session:
             if p.ticket == ticket:
                 return p
         return None
+
+    def positions_by_comment(self, comment: str) -> list[Position]:
+        tag = (comment or "").strip()
+        if not tag:
+            return []
+        rows = self.positions() or []
+        return [p for p in rows if (p.comment or "").strip() == tag]
 
 
 def probe_account(path: str, login: int, password: str, server: str) -> ProbeResult:

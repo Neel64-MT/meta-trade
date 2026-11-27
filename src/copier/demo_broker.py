@@ -83,7 +83,15 @@ def _bucket(data: dict[str, Any], login: int) -> dict[str, Any]:
     return accounts[key]
 
 
-def demo_open(login: int, symbol: str, side: int, volume: float, sl: float = 0.0, tp: float = 0.0) -> int:
+def demo_open(
+    login: int,
+    symbol: str,
+    side: int,
+    volume: float,
+    sl: float = 0.0,
+    tp: float = 0.0,
+    comment: str = "",
+) -> int:
     symbol = (symbol or "EURUSD").strip().upper()
     if symbol not in DEMO_SYMBOLS:
         raise ValueError(f"Unknown symbol {symbol}")
@@ -106,6 +114,7 @@ def demo_open(login: int, symbol: str, side: int, volume: float, sl: float = 0.0
                 "tp": float(tp or 0),
                 "price_open": 1.0,
                 "time_msc": int(time.time() * 1000),
+                "comment": (comment or "")[:31],
             }
         )
         _save(data)
@@ -170,6 +179,7 @@ def demo_positions(login: int) -> list[Position]:
                     tp=float(row.get("tp") or 0),
                     price_open=float(row.get("price_open") or 0),
                     time_msc=int(row.get("time_msc") or 0),
+                    comment=str(row.get("comment") or ""),
                 )
             )
         return out
@@ -227,6 +237,9 @@ class DemoMt5Session:
         name = DEMO_ACCOUNTS.get(self._login, {}).get("name", "")
         return f"{self._login} @ {self._server}" + (f" ({name})" if name else "")
 
+    def account_equity(self) -> float:
+        return 10_000.0
+
     def history_closed_tickets(self, lookback_seconds: int = 86400) -> set[int]:
         return demo_closed(self._login)
 
@@ -237,7 +250,7 @@ class DemoMt5Session:
         if not self.connected:
             return None
         try:
-            return demo_open(self._login, symbol, order_type, volume, sl, tp)
+            return demo_open(self._login, symbol, order_type, volume, sl, tp, comment=comment)
         except ValueError:
             return None
 
@@ -245,6 +258,12 @@ class DemoMt5Session:
         if not self.connected:
             return False
         return demo_close(self._login, ticket, volume)
+
+    def positions_by_comment(self, comment: str) -> list[Position]:
+        tag = (comment or "").strip()
+        if not tag:
+            return []
+        return [p for p in (self.positions() or []) if (p.comment or "").strip() == tag]
 
     def modify_sltp(self, ticket: int, sl: float, tp: float) -> bool:
         if not self.connected:

@@ -25,6 +25,8 @@ class SlaveAccount(BaseModel):
     dry_run: bool = True
     lot_multiplier: float = 1.0
     max_lot: float = 10.0
+    reverse: bool = False
+    risk_percent: float = 0.0
     symbol_maps: list[SymbolMap] = Field(default_factory=list)
 
 
@@ -53,6 +55,7 @@ class Position(BaseModel):
     tp: float = 0.0
     price_open: float = 0.0
     time_msc: int = 0
+    comment: str = ""
 
 
 class CopyEvent(BaseModel):

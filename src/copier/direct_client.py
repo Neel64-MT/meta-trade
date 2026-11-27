@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Any
 
+from copier.broker_hosts import remember_host, remembered_host
 from copier.models import Position
 from copier.mt5_client import ProbeResult
 
@@ -38,6 +39,17 @@ class DirectMt5Session:
         self._login = 0
         self._server = ""
 
+    def _login_client(self, client: Any, login: int, password: str) -> Any:
+        client.connect()
+        client.login(int(login), password)
+        client.get_symbols()
+        client.init_trading()
+        try:
+            client.start_heartbeat(interval=30)
+        except Exception:
+            pass
+        return client
+
     def connect(self, path: str, login: int, password: str, server: str) -> str | None:
         try:
             from mt5direct import MT5Client, discover_from_url
@@ -47,6 +59,7 @@ class DirectMt5Session:
         web_url = (path or "").strip()
         last_error: Exception | None = None
         client = None
+        used_host = ""
         server_name = server.strip()
         try:
             if web_url.startswith("http"):
@@ -58,24 +71,33 @@ class DirectMt5Session:
                         "That web trader link did not open an MT5 page. "
                         "In Chrome, open the broker’s Web Terminal, copy the address from the top bar, and paste it here."
                     )
-                client = MT5Client(host=ep.address, server=ep.server)
+                used_host = str(ep.address)
+                client = self._login_client(MT5Client(host=ep.address, server=ep.server), login, password)
             else:
+                host_candidates: list[str] = []
+                saved = remembered_host(server_name)
+                if saved:
+                    host_candidates.append(saved)
                 known = KNOWN_WEB_HOSTS.get(server_name.lower())
-                if known:
-                    client = MT5Client(host=known, server=server_name)
-                else:
+                if known and known not in host_candidates:
+                    host_candidates.append(known)
+
+                for host in host_candidates:
+                    try:
+                        candidate = self._login_client(MT5Client(host=host, server=server_name), login, password)
+                        client = candidate
+                        used_host = host
+                        break
+                    except Exception as exc:
+                        last_error = exc
+                        client = None
+
+                if client is None:
                     from mt5direct import resolve_server
 
                     ep = _call(lambda: resolve_server(server_name), 12)
-                    client = MT5Client(host=ep.address, server=ep.server)
-            client.connect()
-            client.login(int(login), password)
-            client.get_symbols()
-            client.init_trading()
-            try:
-                client.start_heartbeat(interval=30)
-            except Exception:
-                pass
+                    used_host = str(ep.address)
+                    client = self._login_client(MT5Client(host=ep.address, server=ep.server), login, password)
         except Exception as exc:
             last_error = exc
             client = None
@@ -87,6 +109,8 @@ class DirectMt5Session:
         self._login = int(login)
         self._server = server.strip()
         self.connected = True
+        if used_host:
+            remember_host(self._server, used_host)
         return None
 
     @staticmethod
@@ -131,6 +155,13 @@ class DirectMt5Session:
             return None
         out: list[Position] = []
         for p in rows:
+            time_msc = int(getattr(p, "time_msc", 0) or 0)
+            if not time_msc:
+                t = getattr(p, "time", None)
+                try:
+                    time_msc = int(float(t) * 1000) if t else 0
+                except (TypeError, ValueError):
+                    time_msc = 0
             out.append(
                 Position(
                     ticket=int(getattr(p, "ticket", 0)),
@@ -140,6 +171,8 @@ class DirectMt5Session:
                     sl=float(getattr(p, "sl", 0) or 0),
                     tp=float(getattr(p, "tp", 0) or 0),
                     price_open=float(getattr(p, "price_open", getattr(p, "price", 0)) or 0),
+                    time_msc=time_msc,
+                    comment=str(getattr(p, "comment", "") or ""),
                 )
             )
         return out
@@ -172,6 +205,17 @@ class DirectMt5Session:
             return f"{login} @ {company}"
         except Exception:
             return f"{self._login} @ {self._server}"
+
+    def account_equity(self) -> float:
+        if self._client is None:
+            return 0.0
+        try:
+            info = self._client.get_account_info()
+            if info is None:
+                return 0.0
+            return float(getattr(info, "equity", 0) or 0)
+        except Exception:
+            return 0.0
 
     def history_closed_tickets(self, lookback_seconds: int = 86400) -> set[int]:
         closed: set[int] = set()
@@ -215,7 +259,9 @@ class DirectMt5Session:
     def send_market(self, symbol: str, order_type: int, volume: float, sl: float, tp: float, magic: int, comment: str) -> int | None:
         if self._client is None:
             return None
-        kwargs = {"sl": sl or 0.0, "tp": tp or 0.0, "comment": (comment or "copy")[:31]}
+        tag = (comment or "copy")[:31]
+        before = {p.ticket for p in (self.positions() or [])}
+        kwargs = {"sl": sl or 0.0, "tp": tp or 0.0, "comment": tag}
         try:
             result = self._client.sell(symbol, volume, **kwargs) if order_type == 1 else self._client.buy(symbol, volume, **kwargs)
         except Exception:
@@ -224,18 +270,34 @@ class DirectMt5Session:
             return None
         if getattr(result, "retcode", 0) not in (0, 10009, 10011):
             return None
-        ticket = int(getattr(result, "position", 0) or getattr(result, "deal", 0) or getattr(result, "order", 0) or 0)
-        if ticket:
-            return ticket
-        rows = self.positions() or []
-        for p in reversed(rows):
-            if p.symbol == symbol and p.type == order_type:
-                return p.ticket
+        # Prefer the real position ticket (deal/order ids break later closes).
+        for _ in range(8):
+            time.sleep(0.05)
+            rows = self.positions() or []
+            for p in reversed(rows):
+                if tag and p.comment == tag and p.ticket not in before:
+                    return p.ticket
+            for p in reversed(rows):
+                if p.ticket not in before and p.symbol == symbol and p.type == order_type:
+                    return p.ticket
+            pos_id = int(getattr(result, "position", 0) or 0)
+            if pos_id and any(p.ticket == pos_id for p in rows):
+                return pos_id
+        pos_id = int(getattr(result, "position", 0) or 0)
+        if pos_id:
+            return pos_id
         return None
 
     def close_volume(self, ticket: int, symbol: str, order_type: int, volume: float, magic: int) -> bool:
         if self._client is None:
             return False
+        # Always resolve the live position — stored ticket may be a deal/order id.
+        pos = self.position_by_ticket(ticket)
+        if pos is None:
+            return False
+        symbol = pos.symbol
+        order_type = pos.type
+        volume = min(volume, pos.volume) if volume > 0 else pos.volume
         pos_type = "SELL" if order_type == 1 else "BUY"
         try:
             result = self._client.close_position(symbol, ticket, lots=volume, pos_type=pos_type)
@@ -250,6 +312,13 @@ class DirectMt5Session:
             return True
         code = getattr(result, "retcode", 0)
         return code in (0, 10009, 10011)
+
+    def positions_by_comment(self, comment: str) -> list[Position]:
+        tag = (comment or "").strip()
+        if not tag:
+            return []
+        rows = self.positions() or []
+        return [p for p in rows if (p.comment or "").strip() == tag]
 
     def modify_sltp(self, ticket: int, sl: float, tp: float) -> bool:
         if self._client is None:

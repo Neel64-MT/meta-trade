@@ -83,8 +83,17 @@ def should_close(
     open_tickets: set[int],
     history_closed: set[int],
 ) -> bool:
+    """Close slaves quickly when the master is still online and the ticket is gone.
+
+    History confirmation is optional (helps on flaky brokers) but must not delay
+    exits while connected — a late slave close can lose money. Never close on
+    disconnect: a missing snapshot must not wipe slaves.
+    """
     if not connected:
         return False
     if master_ticket in open_tickets:
         return False
-    return master_ticket in history_closed
+    # Ticket absent from the live book while connected → treat as closed.
+    # history_closed remains available for callers/logging but is not required.
+    _ = history_closed
+    return True

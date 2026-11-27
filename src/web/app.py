@@ -80,6 +80,8 @@ class SlaveIn(BaseModel):
     dry_run: bool = True
     lot_multiplier: float = 1.0
     max_lot: float = 10.0
+    reverse: bool = False
+    risk_percent: float = 0.0
 
     @field_validator("login", mode="before")
     @classmethod
@@ -135,6 +137,8 @@ def state() -> dict:
         "running": snap["running"],
         "workers": snap["workers"],
         "logs": snap["logs"],
+        "links": snap.get("links") or {},
+        "positions": snap.get("positions") or {},
     }
 
 
@@ -205,6 +209,8 @@ def update_slave(master_id: str, slave_id: str, body: SlaveIn) -> dict:
         dry_run=body.dry_run,
         lot_multiplier=body.lot_multiplier,
         max_lot=body.max_lot,
+        reverse=body.reverse,
+        risk_percent=body.risk_percent,
     )
     data = updated.model_dump()
     data["password"] = ""
@@ -347,6 +353,14 @@ def start_copier() -> dict:
 def stop_copier() -> dict:
     manager.stop()
     return manager.snapshot()
+
+
+@app.get("/api/masters/{master_id}/reconciliation")
+def reconciliation(master_id: str) -> dict:
+    try:
+        return manager.reconciliation(master_id)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @app.get("/api/logs")
